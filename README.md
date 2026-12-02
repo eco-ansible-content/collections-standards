@@ -4,6 +4,14 @@ Reusable GitHub Actions workflows that standardize CI across Ansible collections
 Each collection keeps a small caller workflow that owns its triggers, while the jobs,
 version matrices and pinned actions live here in one place.
 
+## S1 compliance
+
+These workflows implement **S1**, the shared-workflow CI standard: what a repository's
+CI must call to be reported as compliant by the site that scans GitHub repos. The
+requirements are tiered by who owns the repository and what kind of collection it is —
+see [ci-standards-collection-developer.md](ci-standards-collection-developer.md) for
+the tiers and the minimal setup for each.
+
 | Workflow | Purpose | Status check for branch protection |
 |---|---|---|
 | [`changelog.yml`](.github/workflows/changelog.yml) | Require a changelog fragment | `<job> / changelog / Require a changelog` |
