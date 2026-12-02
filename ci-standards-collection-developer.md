@@ -16,11 +16,9 @@ The three collection kinds — Python, PowerShell and validated content — are 
 | :---- | :---- | :---- | :---- |
 | [`certification.yml`](.github/workflows/certification.yml) | required — shared caller | required — shared caller | required — any certification workflow |
 | [`units.yml`](.github/workflows/units.yml) | required — shared caller | not required | required — `make units`, `ansible-test units`, or a workflow named `unit`/`units` |
-| [`changelog.yml`](.github/workflows/changelog.yml) | required — shared caller | required — shared caller | required — shared caller |
+| [`changelog.yml`](.github/workflows/changelog.yml) | required — shared caller | required — shared caller | recommended — shared caller |
 | [`sonarcloud.yml`](.github/workflows/sonarcloud.yml) | required — shared caller | not required | recommended — shared caller |
 | [`docs-lint.yml`](.github/workflows/docs-lint.yml) | required — shared caller | required — shared caller | recommended — shared caller |
-
-The shared changelog workflow is the only one that every tier must call directly.
 
 ### Tier 1 — Python collections owned by our team
 
@@ -44,7 +42,7 @@ Repositories owned by other teams — certified content collections — are held
 
 - **Certification** — CI must call a certification workflow. It does not need to be the shared one; any certification workflow is recognized, for example the partner certification checker that the shared workflow wraps.
 - **Unit tests** — CI must run unit tests somehow: a `make units` target, an `ansible-test units` invocation, or a workflow named with the string `unit` or `units`.
-- **Changelog** — the shared changelog workflow is required, called directly like in the other tiers.
+- **Changelog** — the shared changelog workflow is recommended, called directly like in the other tiers.
 - **SonarCloud and docs lint** — recommended: call the shared `sonarcloud.yml` and `docs-lint.yml`.
 
 Calling the shared workflows is the easiest way to satisfy certification and units in this tier, but it is not required.
@@ -125,7 +123,7 @@ Notes:
 
 ### Changelog
 
-**Required by:** every tier, always via the shared caller — the one workflow with no alternative.
+**Required by:** tiers 1 and 2. Recommended for tier 3.
 
 ```yaml
 # .github/workflows/changelog.yml — trimmed from examples/changelog.yml
@@ -199,12 +197,12 @@ The shared workflow runs `antsibull-docs lint-collection-docs` with plugin docs 
 
 ## Migrating from the old checks
 
-S1 used to apply one rule to every repository: call the shared workflows directly — certification, changelog and docs-lint everywhere, plus units and sonarcloud for Python collections. The tiers change that in two places: validated content repos no longer need units or sonarcloud, and repositories owned by other teams no longer need the shared certification and units workflows — any recognized form passes.
+S1 used to apply one rule to every repository: call the shared workflows directly — certification, changelog and docs-lint everywhere, plus units and sonarcloud for Python collections. The tiers change that in three places: validated content repos no longer need units or sonarcloud, repositories owned by other teams no longer need the shared certification and units workflows — any recognized form passes — and for those repositories the changelog workflow is recommended rather than required.
 
 If your repository currently passes the old rules by calling the underlying workflows directly (the partner certification checker, the ansible-network changelog workflow) or by running its own units jobs:
 
 - **Tier 1 and tier 2 repositories** (owned by our team): replace those jobs with the callers from [`examples/`](examples/). The shared workflows run the same checks — only where the jobs, matrices and pins are defined changes. Tier 2 repositories do not need the units and sonarcloud callers at all.
-- **Tier 3 repositories** (owned by another team): your existing certification and units jobs are recognized as they are, so you can keep them. The one thing to adopt is the shared changelog workflow; calling the shared sonarcloud and docs-lint workflows is also recommended.
+- **Tier 3 repositories** (owned by another team): your existing certification and units jobs are recognized as they are, so you can keep them. Nothing else is required — calling the shared changelog, sonarcloud and docs-lint workflows is recommended.
 
 ## What an S1-compliant repository looks like
 
@@ -240,7 +238,7 @@ Tier 3 — repository owned by another team:
   workflows/
     <certification>         # any certification workflow — the shared caller or your own
     <units>                 # make units, ansible-test units, or a workflow named unit/units
-    changelog.yml           # the shared caller — required
+    changelog.yml           # the shared caller — recommended
     sonarcloud.yml          # shared caller — recommended
     docs-lint.yml           # shared caller — recommended
 ```
@@ -253,4 +251,4 @@ Quick self-check:
 | :---- | :---- |
 | Python collection owned by our team (tier 1) | CI has jobs that `uses:` each of the five shared workflows |
 | PowerShell collection or validated content repo (tier 2) | CI has jobs that `uses:` the shared certification, changelog and docs-lint workflows |
-| Repository owned by another team (tier 3) | CI calls a certification workflow somehow, runs unit tests somehow (`make units`, `ansible-test units`, or a workflow named `unit`/`units`), and has a job that `uses:` the shared changelog workflow; calling the shared sonarcloud and docs-lint workflows is recommended |
+| Repository owned by another team (tier 3) | CI calls a certification workflow somehow and runs unit tests somehow (`make units`, `ansible-test units`, or a workflow named `unit`/`units`); calling the shared changelog, sonarcloud and docs-lint workflows is recommended |
