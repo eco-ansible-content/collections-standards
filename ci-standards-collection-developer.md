@@ -1,23 +1,28 @@
-# CI Compliance Standards — Collection Developer Guide
+# CI Standard S1 — Shared Workflows (Collection Developer Guide)
 
-Audience: collection maintainers. This tells you what your repo must contain to be reported as compliant by the site that scans GitHub repos, and shows the minimal setup that satisfies each standard.
+Audience: collection maintainers. This page details **S1**, the shared-workflow standard: what your repository's CI must call to be reported as compliant by the site that scans GitHub repos, and the minimal setup that satisfies it. What S1 requires depends on the kind of repository you maintain, so the requirements are split into [tiers](#compliance-tiers). The remaining standards are described in the team's standards documentation; this page is the detailed reference for S1.
 
-## Standards
+## Compliance tiers
 
-| ID | Applies to | Level | Requirement |
+S1 applies to every repository the scanner tracks, but what it requires depends on **who owns the repository and what kind of collection it is**. Every repository falls into exactly one tier:
+
+- **Tier 1 — a Python collection owned by our team.** The strictest tier.
+- **Tier 2 — a PowerShell collection owned by our team, or a validated content repo.** Validated content repos are always owned by our team.
+- **Tier 3 — a repository owned by another team**, whatever kind of collection it is.
+
+The three collection kinds — Python, PowerShell and validated content — are mutually exclusive: a repository we own is exactly one of them. Validated content is not the same as certified content: validated content repos are ours and land in tier 2, while certified content repos are owned by other teams and land in tier 3.
+
+| Workflow | Tier 1 — Python (owned) | Tier 2 — PowerShell / validated content | Tier 3 — owned by another team |
 | :---- | :---- | :---- | :---- |
-| S1 | all repos | required | CI calls the shared workflows defined in this repo — certification, changelog and docs-lint for every repo; units and sonarcloud additionally for python repos |
-| S2 | all repos | required | Run integration tests in CI |
-| S3 | all repos | required | Use Dependabot for GitHub Actions updates |
-| S4 | all repos | required | Declare a minimum supported ansible-core version at or above the current floor — `requires_ansible` in `meta/runtime.yml` must be **>= 2.16** at time of writing (the floor changes over time; check the dashboard site) |
+| [`certification.yml`](.github/workflows/certification.yml) | required — shared caller | required — shared caller | required — any certification workflow |
+| [`units.yml`](.github/workflows/units.yml) | required — shared caller | not required | required — `make units`, `ansible-test units`, or a workflow named `unit`/`units` |
+| [`changelog.yml`](.github/workflows/changelog.yml) | required — shared caller | required — shared caller | recommended — shared caller |
+| [`sonarcloud.yml`](.github/workflows/sonarcloud.yml) | required — shared caller | not required | recommended — shared caller |
+| [`docs-lint.yml`](.github/workflows/docs-lint.yml) | required — shared caller | required — shared caller | recommended — shared caller |
 
-Windows repos (PowerShell module collections) are exempt from the unit-test-related parts of S1 — the units and sonarcloud workflows. Everything else applies to both groups.
+### Tier 1 — Python collections owned by our team
 
----
-
-## S1 — Shared workflows
-
-Compliance for S1 is based on one thing: your repository's CI calls the shared reusable workflows defined in this repo. The scanner looks for jobs whose `uses:` points at them:
+CI must call all five shared workflows directly. The scanner looks for jobs whose `uses:` points at them:
 
 ```yaml
 jobs:
@@ -25,23 +30,46 @@ jobs:
     uses: eco-ansible-content/collections-standards/.github/workflows/units.yml@<release commit SHA> # vX.Y.Z
 ```
 
-| Workflow | Purpose | Required for | Status check for branch protection |
-|---|---|---|---|
-| [`certification.yml`](.github/workflows/certification.yml) | Automation Hub certification checks plus sanity for non-AAP ansible-core versions | all repos | `<job> / certification-check` |
-| [`units.yml`](.github/workflows/units.yml) | `ansible-test units` across ansible-core/Python versions, coverage artifact | python repos | `<job> / unit-check` |
-| [`changelog.yml`](.github/workflows/changelog.yml) | Require a changelog fragment | all repos | `<job> / changelog / Require a changelog` |
-| [`sonarcloud.yml`](.github/workflows/sonarcloud.yml) | Fork-safe SonarCloud analysis using the units coverage | python repos | SonarCloud quality gate (posted by SonarCloud) |
-| [`docs-lint.yml`](.github/workflows/docs-lint.yml) | `antsibull-docs lint-collection-docs` | all repos | `<job> / Lint extra docsite docs and links` |
+Homegrown jobs that merely do something similar do not pass — the shared workflows are the standard, and the jobs, version matrices and pinned actions are maintained here in one place.
+
+### Tier 2 — PowerShell collections and validated content repos
+
+PowerShell collections and validated content repos are exempt from unit tests and SonarCloud: the units and sonarcloud workflows are not required. Everything else matches tier 1 — CI must directly call the shared certification, changelog and docs-lint workflows.
+
+### Tier 3 — Repositories owned by other teams
+
+Repositories owned by other teams — certified content collections — are held to the most flexible rules:
+
+- **Certification** — CI must call a certification workflow. It does not need to be the shared one; any certification workflow is recognized, for example the partner certification checker that the shared workflow wraps.
+- **Unit tests** — CI must run unit tests somehow: a `make units` target, an `ansible-test units` invocation, or a workflow named with the string `unit` or `units`.
+- **Changelog** — the shared changelog workflow is recommended, called directly like in the other tiers.
+- **SonarCloud and docs lint** — recommended: call the shared `sonarcloud.yml` and `docs-lint.yml`.
+
+Calling the shared workflows is the easiest way to satisfy certification and units in this tier, but it is not required.
+
+---
+
+## The shared workflows
+
+| Workflow | Purpose | Status check for branch protection |
+|---|---|---|
+| [`certification.yml`](.github/workflows/certification.yml) | Automation Hub certification checks plus sanity for non-AAP ansible-core versions | `<job> / certification-check` |
+| [`units.yml`](.github/workflows/units.yml) | `ansible-test units` across ansible-core/Python versions, coverage artifact | `<job> / unit-check` |
+| [`changelog.yml`](.github/workflows/changelog.yml) | Require a changelog fragment | `<job> / changelog / Require a changelog` |
+| [`sonarcloud.yml`](.github/workflows/sonarcloud.yml) | Fork-safe SonarCloud analysis using the units coverage | SonarCloud quality gate (posted by SonarCloud) |
+| [`docs-lint.yml`](.github/workflows/docs-lint.yml) | `antsibull-docs lint-collection-docs` | `<job> / Lint extra docsite docs and links` |
 
 Setting a workflow up is always the same three steps:
 
 1. Copy the caller from [`examples/`](examples/) into the collection's `.github/workflows/` directory.
 2. Replace the placeholder SHA with a release commit SHA, keeping the version comment.
-3. Enable Dependabot (S3) so new releases of the shared workflows arrive as pull requests.
+3. Enable Dependabot for the `github-actions` ecosystem so new releases of the shared workflows arrive as pull requests.
 
-The caller decides **when** the workflow runs (triggers, branches, schedule, concurrency); the shared workflow decides **what** runs. None of them take inputs, so every collection runs the same checks. Homegrown jobs that merely do something similar no longer pass — the shared workflows are the standard, and the jobs, version matrices and pinned actions are maintained here in one place.
+The caller decides **when** the workflow runs (triggers, branches, schedule, concurrency); the shared workflow decides **what** runs. None of them take inputs, so every collection runs the same checks.
 
 ### Certification
+
+**Required by:** every tier — via the shared caller in tiers 1 and 2, via any certification workflow in tier 3.
 
 ```yaml
 # .github/workflows/certification.yml — trimmed from examples/certification.yml
@@ -69,6 +97,8 @@ Notes:
 
 ### Units
 
+**Required by:** tiers 1 and 3 — via the shared caller in tier 1; in tier 3, `make units`, `ansible-test units`, or a workflow named `unit`/`units` also pass. Not required for tier 2.
+
 ```yaml
 # .github/workflows/units.yml — trimmed from examples/units.yml
 name: Units # must stay "Units": the SonarCloud workflow is triggered by name
@@ -87,11 +117,13 @@ The shared workflow installs the collection with `ansible-galaxy collection inst
 Notes:
 
 - Requires `galaxy.yml` at the repository root. The tests run from the installed copy, so `build_ignore` must not exclude `tests/unit`.
-- The ansible-core/Python matrix is defined here and cannot be overridden by callers — currently **2.16, 2.18, 2.19, 2.20, 2.21, 2.22**, each paired with the oldest and newest controller Python it supports, plus `devel` which is allowed to fail. When new ansible-core versions are announced in [news-for-maintainers](https://github.com/ansible-collections/news-for-maintainers), the matrix is updated here and a release is cut; Dependabot (S3) then proposes the new SHA in your repository. Merging those PRs promptly is what keeps your version coverage current.
+- The ansible-core/Python matrix is defined here and cannot be overridden by callers — currently **2.16, 2.18, 2.19, 2.20, 2.21, 2.22**, each paired with the oldest and newest controller Python it supports, plus `devel` which is allowed to fail. When new ansible-core versions are announced in [news-for-maintainers](https://github.com/ansible-collections/news-for-maintainers), the matrix is updated here and a release is cut; Dependabot then proposes the new SHA in your repository. Merging those PRs promptly is what keeps your version coverage current.
 - Status check for branch protection: `<job> / unit-check`, for example `units / unit-check`.
-- Your own `make units` or `ansible-test units` jobs no longer pass this standard — replace them with the caller above.
+- Tier 1: your own `make units` or `ansible-test units` jobs no longer pass this standard — replace them with the caller above. Tier 3 repositories may keep their own units jobs.
 
 ### Changelog
+
+**Required by:** tiers 1 and 2. Recommended for tier 3.
 
 ```yaml
 # .github/workflows/changelog.yml — trimmed from examples/changelog.yml
@@ -115,6 +147,8 @@ Notes:
 - Status check for branch protection: `<job> / changelog / Require a changelog`, for example `changelog / changelog / Require a changelog`.
 
 ### SonarCloud
+
+**Required by:** tier 1. Recommended for tier 3. Not required for tier 2.
 
 ```yaml
 # .github/workflows/sonarcloud.yml — trimmed from examples/sonarcloud.yml
@@ -142,6 +176,8 @@ Notes:
 
 ### Docs lint
 
+**Required by:** tiers 1 and 2. Recommended for tier 3.
+
 ```yaml
 # .github/workflows/docs-lint.yml — trimmed from examples/docs-lint.yml
 name: Docs lint
@@ -159,107 +195,60 @@ jobs:
 
 The shared workflow runs `antsibull-docs lint-collection-docs` with plugin docs and link checks. Status check for branch protection: `<job> / Lint extra docsite docs and links`, for example `docs-lint / Lint extra docsite docs and links`.
 
-## S2 — Integration tests (all repos)
-
-There is no shared integration workflow, so this standard keeps its previous recognition rules. The scanner recognizes any of: `ansible-test-gh-action` with `testing-type: integration`, the `ansible/ansible-content-actions` integration reusable workflow, a `make integration` step, or a direct `ansible-test integration` command. Minimal example:
-
-```yaml
-# .github/workflows/integration.yml
-name: Integration
-on:
-  pull_request:
-  push:
-    branches: [main, stable-*]
-
-jobs:
-  integration:
-    name: I (Ⓐ${{ matrix.ansible }})
-    strategy:
-      matrix:
-        ansible: [stable-2.20, stable-2.21, devel]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Perform integration testing
-        uses: ansible-community/ansible-test-gh-action@release/v1
-        with:
-          ansible-core-version: ${{ matrix.ansible }}
-          testing-type: integration
-```
-
-Any shape that ends up running `ansible-test integration` (directly or via `make integration`) is recognized — microsoft.wsl's Azure Windows-targeted job and microsoft.mecm's self-hosted job both pass because they invoke `make integration`. There is **no required ansible-core version set for integration**.
-
-## S3 — Dependabot
-
-```yaml
-# .github/dependabot.yml
-version: 2
-updates:
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-```
-
-The scanner requires a `github-actions` ecosystem entry; any schedule interval passes. Dependabot is also what keeps your shared-workflow pins (S1) current — without it your repository drifts out of date as new releases are cut here.
-
-## S4 — Minimum supported ansible-core version
-
-The scanner reads `requires_ansible` from `meta/runtime.yml` and checks it against the current floor, **2.16** at time of writing. The floor changes over time; check the dashboard site.
-
-```yaml
-# meta/runtime.yml
----
-requires_ansible: ">=2.16.0"
-```
-
-Notes:
-
-- Any value at or above the floor passes; a value below it fails.
-- The floor matches the oldest ansible-core version tested by the shared units workflow, and the certification checks skip ansible-core versions older than `requires_ansible` — declaring the floor keeps everything aligned.
-
----
-
 ## Migrating from the old checks
 
-The standards were renumbered. Certification, units (including its ansible-core version coverage), changelog, SonarCloud and docs lint are now all part of S1. The old integration (S4) and Dependabot (S7) standards are now S2 and S3, and the minimum ansible-core version (S4) is new.
+S1 used to apply one rule to every repository: call the shared workflows directly — certification, changelog and docs-lint everywhere, plus units and sonarcloud for Python collections. The tiers change that in three places: validated content repos no longer need units or sonarcloud, repositories owned by other teams no longer need the shared certification and units workflows — any recognized form passes — and for those repositories the changelog workflow is recommended rather than required.
 
-If your repository currently passes the old rules by calling the underlying workflows directly (the partner certification checker, the ansible-network changelog workflow) or by running its own units jobs, replace those jobs with the callers from [`examples/`](examples/). The shared workflows run the same checks — only where the jobs, matrices and pins are defined changes. Keep your integration workflow (S2) as is.
+If your repository currently passes the old rules by calling the underlying workflows directly (the partner certification checker, the ansible-network changelog workflow) or by running its own units jobs:
 
-## What a fully compliant repo looks like
+- **Tier 1 and tier 2 repositories** (owned by our team): replace those jobs with the callers from [`examples/`](examples/). The shared workflows run the same checks — only where the jobs, matrices and pins are defined changes. Tier 2 repositories do not need the units and sonarcloud callers at all.
+- **Tier 3 repositories** (owned by another team): your existing certification and units jobs are recognized as they are, so you can keep them. Nothing else is required — calling the shared changelog, sonarcloud and docs-lint workflows is recommended.
 
-Python collection:
+## What an S1-compliant repository looks like
 
-```
-.github/
-  dependabot.yml            # S3
-  workflows/
-    certification.yml       # S1
-    units.yml               # S1
-    integration.yml         # S2 — your own integration workflow
-    changelog.yml           # S1
-    sonarcloud.yml          # S1
-    docs-lint.yml           # S1
-meta/runtime.yml            # S4 — requires_ansible >= 2.16
-```
-
-Windows collection:
+Tier 1 — Python collection owned by our team:
 
 ```
 .github/
-  dependabot.yml            # S3
+  dependabot.yml            # keeps the shared-workflow pins current
   workflows/
-    certification.yml       # S1
-    integration.yml         # S2
-    changelog.yml           # S1
-    docs-lint.yml           # S1
-meta/runtime.yml            # S4
+    certification.yml       # shared caller
+    units.yml               # shared caller — workflow must be named Units
+    changelog.yml           # shared caller
+    sonarcloud.yml          # shared caller
+    docs-lint.yml           # shared caller
 ```
 
-Quick self-check against each standard:
+Tier 2 — PowerShell collection or validated content repo:
 
-| Standard | The scanner passes you if… |
+```
+.github/
+  dependabot.yml            # keeps the shared-workflow pins current
+  workflows/
+    certification.yml       # shared caller
+    changelog.yml           # shared caller
+    docs-lint.yml           # shared caller
+```
+
+Tier 3 — repository owned by another team:
+
+```
+.github/
+  dependabot.yml            # recommended — keeps the shared-workflow pins current
+  workflows/
+    <certification>         # any certification workflow — the shared caller or your own
+    <units>                 # make units, ansible-test units, or a workflow named unit/units
+    changelog.yml           # the shared caller — recommended
+    sonarcloud.yml          # shared caller — recommended
+    docs-lint.yml           # shared caller — recommended
+```
+
+Only the files that matter for S1 are shown; the other standards may require more.
+
+Quick self-check:
+
+| Your repository | The scanner passes S1 if… |
 | :---- | :---- |
-| S1 | your CI has jobs `uses:` each shared workflow — certification, changelog and docs-lint (all repos), plus units and sonarcloud (python repos) |
-| S2 | a job runs integration via ansible-test-gh-action (`testing-type: integration`), the content-actions integration workflow, `make integration`, or `ansible-test integration` |
-| S3 | `.github/dependabot.yml` exists with a `github-actions` ecosystem entry |
-| S4 | `requires_ansible` in `meta/runtime.yml` is at or above the current floor (2.16 at time of writing) |
+| Python collection owned by our team (tier 1) | CI has jobs that `uses:` each of the five shared workflows |
+| PowerShell collection or validated content repo (tier 2) | CI has jobs that `uses:` the shared certification, changelog and docs-lint workflows |
+| Repository owned by another team (tier 3) | CI calls a certification workflow somehow and runs unit tests somehow (`make units`, `ansible-test units`, or a workflow named `unit`/`units`); calling the shared changelog, sonarcloud and docs-lint workflows is recommended |
